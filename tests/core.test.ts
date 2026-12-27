@@ -171,6 +171,12 @@ test("reprise, erreurs, regroupement, exports CSV, sauvegarde et restauration", 
   await rename(other, other + ".absent");
   await db.refresh();
   assert.ok(db.get(second.id).offline);
+  const moved = join(base, "nouvelle-lettre.mp4");
+  await copyFile(source, moved);
+  await assert.rejects(db.relink(second.id, broken));
+  await db.relink(second.id, moved);
+  assert.equal(db.get(second.id).path, moved);
+  assert.equal(db.get(second.id).offline, false);
   assert.equal(await hashFile(source), orig);
   await db.close();
 });

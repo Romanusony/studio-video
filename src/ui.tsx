@@ -97,7 +97,12 @@ function Dashboard() {
       videos.find((x) => x.id === p?.clips[0]?.video) ??
       (!p ? recent[0] : undefined);
   const stats = [
-    [videos.length === 1 ? "vidéo" : "vidéos", videos.length.toLocaleString("fr"), Film, gallery],
+    [
+      videos.length === 1 ? "vidéo" : "vidéos",
+      videos.length.toLocaleString("fr"),
+      Film,
+      gallery,
+    ],
     [
       "de rushes",
       duration(videos.reduce((s, v) => s + v.duration, 0)),

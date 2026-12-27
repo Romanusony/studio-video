@@ -122,7 +122,9 @@ export function Gallery() {
   return (
     <>
       <div className="row wrap tools">
-        <b>{visible.length} {visible.length === 1 ? "vidéo" : "vidéos"}</b>
+        <b>
+          {visible.length} {visible.length === 1 ? "vidéo" : "vidéos"}
+        </b>
         <button className={panel ? "on" : ""} onClick={() => expand(!panel)}>
           <SlidersHorizontal />
           Filtres {Object.values(filters).filter(Boolean).length || ""}
@@ -389,7 +391,12 @@ export function Details({ id }: { id: string }) {
     <Modal title={v.name} wide>
       <div className="split">
         <div>
-          <Player v={v} />
+          <Player key={v.path + v.offline} v={v} />
+          {v.offline && (
+            <button className="line" onClick={() => call("relink", id)}>
+              Retrouver l’original sur un autre disque
+            </button>
+          )}
           <div className="row wrap">
             <button onClick={() => edit(v, { favorite: !v.favorite })}>
               <Star />

@@ -130,6 +130,32 @@ export class Library {
     }
     v.offline = false;
   }
+  async relink(id: string, path: string) {
+    const old = this.get(id);
+    if (!local(path) || !isVideo(path))
+      throw Error("Fichier vidéo local requis");
+    if (
+      [...this.videos.values()].some(
+        (v) => v.id !== id && v.path.toLowerCase() === path.toLowerCase(),
+      )
+    )
+      throw Error("Ce chemin est déjà associé à une autre vidéo.");
+    const info = await stat(path);
+    if (info.size !== old.size || (await hashFile(path)) !== old.hash)
+      throw Error(
+        "Ce fichier diffère de l’original. Aucune référence modifiée.",
+      );
+    this.save({
+      ...this.get(id),
+      path,
+      name: basename(path),
+      mtime: info.mtimeMs,
+      offline: false,
+    });
+    if (!existsSync(join(this.settings.cache, old.hash + ".jpg")))
+      this.queue("import", path);
+    this.pump();
+  }
   updateProject(input: unknown) {
     const p = project.parse(input);
     for (const c of p.clips)
@@ -172,12 +198,19 @@ export class Library {
     this.scanStop = false;
     this.notify();
     const stack = [...paths];
+    const seen = new Set<string>();
     let skipped = 0,
       found = 0;
     try {
       while (stack.length && !this.scanStop && !this.stopping) {
         const path = stack.pop()!;
-        if (!local(path) || resolve(path) === resolve(this.settings.cache)) {
+        const key = resolve(path).toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (
+          !local(path) ||
+          key === resolve(this.settings.cache).toLowerCase()
+        ) {
           skipped++;
           continue;
         }
@@ -302,7 +335,8 @@ export class Library {
           segments: this.get(v.id).segments,
         });
       this.save(v);
-      if (this.settings.auto) this.queue("analysis", v.id);
+      if (this.settings.auto && !this.stopping && !signal.aborted)
+        this.queue("analysis", v.id);
     } else {
       const v = this.get(j.value);
       await this.check(v);

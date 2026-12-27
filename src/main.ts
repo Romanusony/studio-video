@@ -176,6 +176,18 @@ async function action(key: string, p: any) {
     }
     case "refresh":
       return lib.refresh();
+    case "relink": {
+      const path = (
+        await dialog.showOpenDialog(win, {
+          title: "Retrouver l’original sur un autre disque",
+          properties: ["openFile"],
+          filters: [{ name: "Vidéos", extensions }],
+        })
+      ).filePaths[0];
+      if (!path) return false;
+      await lib.relink(z.uuid().parse(p), path);
+      return true;
+    }
     case "edit":
       return lib.edit(p.id, p.values);
     case "segment": {
@@ -468,6 +480,7 @@ else
       ipcMain.handle("versant", async (e, k, p) => {
         authorize(e);
         const exclusive = [
+          "relink",
           "export",
           "copy",
           "undo",

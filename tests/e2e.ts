@@ -117,6 +117,12 @@ try {
   await click("Bibliothèque");
   await click("Liste");
   await click("Filtres");
+  assert.equal(
+    await page
+      .locator(".filters")
+      .evaluate((el) => getComputedStyle(el).display),
+    "grid",
+  );
   await snap("compact");
   assert.ok(
     await page
@@ -126,6 +132,29 @@ try {
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(1320, 880),
   );
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
+  }, dir);
+  await click("Rangement");
+  await click("Choisir la destination et prévisualiser");
+  await page.getByRole("button", { name: /Confirmer les 1 cop/ }).click();
+  await page.getByText("Annuler la copie").waitFor();
+  const copy = await page.evaluate(
+    async () => (await window.studio.call("state")).history[0],
+  );
+  assert.ok(copy.to.startsWith(dir));
+  assert.notEqual(copy.to, file);
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({
+      response: 1,
+      checkboxChecked: false,
+    });
+  });
+  await click("Annuler la copie");
+  await page.getByText("Annulée", { exact: true }).waitFor();
+
+  const { hashFile } = await import("../src/media.ts");
+  assert.equal(await hashFile(file), copy.hash);
   await click("Tableau de bord");
   await click("Changer de thème");
   await page.locator(".app.light").waitFor();
