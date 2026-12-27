@@ -1,0 +1,90 @@
+{
+  "name": "versant",
+  "version": "1.0.0",
+  "description": "Bibliothèque vidéo locale et dérushage pour Windows",
+  "author": "Romanusony",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "postinstall": "node scripts/media.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "lint": "tsc --noEmit && eslint src tests",
+    "test": "npm run build && node --test tests/*.test.ts",
+    "e2e": "npm run build && node tests/e2e.ts",
+    "pack": "npm run build && electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "fr.romanusony.versant",
+    "productName": "Versant",
+    "executableName": "Versant",
+    "artifactName": "Versant-${version}-x64.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor",
+        "to": "media",
+        "filter": [
+          "*.exe",
+          "*.txt",
+          "*.html"
+        ]
+      },
+      {
+        "from": "assets",
+        "to": "assets",
+        "filter": [
+          "*.ico",
+          "*.txt"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "assets/Versant.ico",
+      "target": "nsis",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Versant",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": false,
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036"
+    }
+  },
+  "devDependencies": {
+    "@fontsource/manrope": "6.0.0",
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild-wasm": "0.28.2",
+    "eslint": "10.17.0",
+    "extract-zip": "2.0.1",
+    "lucide-react": "1.96.0",
+    "playwright-core": "1.66.1",
+    "png-to-ico": "3.0.2",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "type": "module"
+}
