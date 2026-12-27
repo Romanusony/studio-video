@@ -33,3 +33,7 @@ Le scénario Electron pilote une vraie fenêtre avec un profil temporaire. Il d�
 - La file reprend par fichier. Les dossiers sont regroupés à partir des informations accessibles. Le rangement ne déplace ni ne supprime les originaux.
 - L’IA facultative et les échanges de montage sont étudiés dans ETUDE.md. Aucun modèle et aucune intégration propriétaire dans cette version.
 - Le cycle de mise à jour par release réelle reste à valider après autorisation de publication. Ne pas publier de release ni intégrer de secret. Avant diffusion publique, vérifier la fourniture des sources tierces correspondantes et la signature éventuelle.
+
+## Dernier correctif de lecture
+
+Le lecteur suit maintenant l’identité du fichier en plus de la position du plan. La lecture attend la disponibilité des métadonnées après un changement de source. Le scénario Electron importe aussi le rendu vidéo, réordonne les deux plans par glisser-déposer et vérifie que la prévisualisation se termine. Un contrôle complémentaire avec un MP4 et un MOV synthétiques a vérifié la persistance du catalogue, des mesures, du projet et du thème au redémarrage.

@@ -152,8 +152,8 @@ export function Player({
     const el = ref.current!;
     el.currentTime = start;
     tick(start);
-    if (auto) void el.play().catch(() => {});
-  }, [start, fallback, auto]);
+    if (auto && el.readyState >= 1) void el.play().catch(() => fail(true));
+  }, [start, fallback, auto, v.id]);
   const toggle = () => {
     const el = ref.current!;
     if (el.paused) {
@@ -171,6 +171,12 @@ export function Player({
     <div className="player">
       <video
         ref={ref}
+        autoPlay={auto}
+        onLoadedMetadata={(event) => {
+          const el = event.currentTarget;
+          el.currentTime = start;
+          if (auto && el.paused) void el.play().catch(() => fail(true));
+        }}
         src={asset(v, fallback ? "proxy" : "source")}
         poster={asset(v)}
         onClick={toggle}

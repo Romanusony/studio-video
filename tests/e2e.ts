@@ -111,6 +111,32 @@ try {
     .selectOption({ label: "720p" });
   await click("Enregistrer la vidéo");
   await page.getByText(/Export terminé/).waitFor({ timeout: 40000 });
+  const other = join(dir, "film.mp4");
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
+  }, other);
+  await click("Importer");
+  await click("Choisir des vidéos");
+  await page.waitForFunction(
+    async () => (await window.studio.call("state")).videos.length === 2,
+  );
+  await click("Projets");
+  await page
+    .getByLabel("Ajouter une vidéo")
+    .selectOption({ label: "film.mp4" });
+  await click("Ajouter la vidéo");
+  const shots = page.locator(".timeline button");
+  await shots.nth(1).waitFor();
+  await shots.nth(0).dragTo(shots.nth(1));
+  await page.waitForFunction(
+    async () =>
+      (await window.studio.call("state")).projects[0]?.clips[1]?.start === 0.4,
+  );
+  await click("Prévisualiser");
+  await page.getByRole("button", { name: "Arrêter", exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Prévisualiser", exact: true })
+    .waitFor({ timeout: 25000 });
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(960, 720),
   );
@@ -137,8 +163,8 @@ try {
   }, dir);
   await click("Rangement");
   await click("Choisir la destination et prévisualiser");
-  await page.getByRole("button", { name: /Confirmer les 1 cop/ }).click();
-  await page.getByText("Annuler la copie").waitFor();
+  await page.getByRole("button", { name: /Confirmer les 2 cop/ }).click();
+  await page.getByText("Annuler la copie").first().waitFor();
   const copy = await page.evaluate(
     async () => (await window.studio.call("state")).history[0],
   );
@@ -154,7 +180,7 @@ try {
   await page.getByText("Annulée", { exact: true }).waitFor();
 
   const { hashFile } = await import("../src/media.ts");
-  assert.equal(await hashFile(file), copy.hash);
+  assert.equal(await hashFile(copy.from), copy.hash);
   await click("Tableau de bord");
   await click("Changer de thème");
   await page.locator(".app.light").waitFor();

@@ -166,7 +166,7 @@ export function Projects() {
         <>
           <div className="split">
             <Player
-              key={p.id + i + auto}
+              key={p.id + v.id + i + auto}
               v={v}
               start={auto ? c.start : 0}
               end={auto ? c.end : v.duration}

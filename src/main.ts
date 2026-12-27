@@ -499,7 +499,18 @@ else
           throw Error(message(err));
         } finally {
           if (exclusive) writing = false;
-          if (k !== "state" && k !== "proxyExists") notify();
+          if (
+            [
+              "project",
+              "edit",
+              "segment",
+              "removeProject",
+              "collection",
+            ].includes(k) &&
+            !win.isDestroyed()
+          ) {
+            win.webContents.send("changed");
+          } else if (k !== "state" && k !== "proxyExists") notify();
         }
       });
       win.once("ready-to-show", () => win.show());
