@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "main": "dist/main.cjs",
   "scripts": {
-    "postinstall": "node scripts/media.mjs",
+    "postinstall": "node node_modules/electron/install.js && node scripts/media.mjs",
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
     "lint": "tsc --noEmit && eslint src tests",
