@@ -76,7 +76,6 @@
     "electron-builder": "26.18.0",
     "esbuild-wasm": "0.28.2",
     "eslint": "10.17.0",
-    "extract-zip": "2.0.1",
     "lucide-react": "1.96.0",
     "playwright-core": "1.66.1",
     "png-to-ico": "3.0.2",
@@ -84,7 +83,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "zod": "4.6.7"
   },
   "type": "module"
 }
