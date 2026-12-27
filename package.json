@@ -32,9 +32,9 @@
         "from": "vendor",
         "to": "media",
         "filter": [
-          "*.exe",
-          "*.txt",
-          "*.html"
+          "ffmpeg.exe",
+          "ffprobe.exe",
+          "FFmpeg*.txt"
         ]
       },
       {
@@ -64,7 +64,12 @@
         "fr_FR"
       ],
       "language": "1036"
-    }
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "electronDist": "node_modules/electron/dist"
   },
   "devDependencies": {
     "@fontsource/manrope": "6.0.0",
