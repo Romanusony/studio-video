@@ -43,6 +43,7 @@ export const video = edits.extend({
   hash: z.string().regex(/^[a-f0-9]{64}$/),
   signature: str,
   segments: z.array(segment),
+  analysisVersion: z.number().int().positive().optional(),
   offline: bool,
   warning: str,
 });
@@ -70,6 +71,7 @@ export const config = z.object({
   steady: score,
   exposure: score,
   threshold: score,
+  selectionPercent: z.number().int().min(1).max(100).default(30),
   stillPenalty: score,
   rule: str,
   updates: bool,
@@ -91,6 +93,7 @@ export const defaults: Settings = {
   steady: 35,
   exposure: 25,
   threshold: 75,
+  selectionPercent: 30,
   stillPenalty: 15,
   rule: "{année}/{date}/{catégorie}/{appareil}/{nom}",
   updates: false,
@@ -137,6 +140,77 @@ export function rank(s: Segment, w: Settings) {
   return (
     s.manual ?? Math.max(0, Math.round(v) - (s.still ? w.stillPenalty : 0))
   );
+}
+export const analysisVersion = 2;
+export const canRefresh = (v: Video) =>
+  v.segments.length > 0 &&
+  (v.analysisVersion ?? 1) < analysisVersion &&
+  !v.offline &&
+  !v.segments.some((s) => s.manual != null || s.note);
+
+// La note reste absolue. La sélection dépend aussi des autres prises disponibles
+// de la même catégorie. Un seul calcul pour le tableau de bord, le tri et le projet.
+export function rankedPlans(videos: Video[], settings: Settings) {
+  const rows = videos
+    .flatMap((v) =>
+      v.segments.map((s, i) => ({
+        v,
+        s,
+        i,
+        r: rank(s, settings),
+        recommended: false,
+        decision: "",
+      })),
+    )
+    .sort(
+      (a, b) =>
+        b.r - a.r ||
+        b.s.end - b.s.start - (a.s.end - a.s.start) ||
+        a.v.name.localeCompare(b.v.name, "fr", { numeric: true }) ||
+        a.s.start - b.s.start ||
+        a.v.id.localeCompare(b.v.id),
+    );
+  const groups = new Map<string, typeof rows>();
+  const seen = new Set<string>();
+  // En cas de copie identique, la prise corrigée à la main est prioritaire.
+  for (const manual of [true, false]) {
+    for (const row of rows) {
+      const { v, s } = row;
+      if ((s.manual != null) !== manual) continue;
+      const key = JSON.stringify([v.hash, s.start, s.end]);
+      if (v.offline) row.decision = "Original hors ligne";
+      else if (seen.has(key)) row.decision = "Séquence identique déjà classée";
+      else {
+        seen.add(key);
+        const group = groups.get(v.category) ?? [];
+        group.push(row);
+        groups.set(v.category, group);
+      }
+    }
+  }
+  for (const group of groups.values()) {
+    const limit = Math.ceil((group.length * settings.selectionPercent) / 100);
+    let selected = 0;
+    for (const row of group) {
+      if (row.r < settings.threshold) {
+        row.decision = "Sous le seuil de " + settings.threshold + "/100";
+      } else if (selected >= limit && row.s.manual == null) {
+        row.decision =
+          "Hors des " +
+          settings.selectionPercent +
+          " % retenus en catégorie " +
+          row.v.category;
+      } else {
+        row.recommended = true;
+        selected++;
+        row.decision =
+          row.s.manual != null
+            ? "Note manuelle prioritaire"
+            : "Parmi les meilleures prises de la catégorie " + row.v.category;
+      }
+    }
+  }
+  return rows;
 }
 export function reasons(s: Segment) {
   return (

@@ -80,6 +80,20 @@ try {
   await page.waitForFunction(() =>
     document.querySelector(".score")?.textContent?.includes("83"),
   );
+  await click("Critères de tri");
+  assert.equal(
+    await page.locator("input[name=selectionPercent]").inputValue(),
+    "30",
+  );
+  await page.locator("input[name=threshold]").fill("99");
+  await page.locator("input[name=selectionPercent]").fill("100");
+  await click("Appliquer");
+  await page.getByText("À vérifier", { exact: true }).waitFor();
+  await click("Critères de tri");
+  await click("Valeurs par défaut");
+  await page.getByText("Recommandé", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Recommandés ·/ }).click();
+  assert.ok(await page.locator("main button.line").count());
   await click("Ajouter au projet");
   await page.getByPlaceholder("Au-dessus des Alpes").fill("Essai drone");
   await click("Créer le projet");

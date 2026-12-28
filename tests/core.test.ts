@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import {
   mkdtemp,
   copyFile,
@@ -9,6 +10,7 @@ import {
   rename,
   readFile,
   stat,
+  readdir,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +25,14 @@ import {
   assets,
   proxy,
 } from "../src/media.ts";
-import { rank, reasons, selectVideos, twins, defaults } from "../src/shared.ts";
+import {
+  rank,
+  reasons,
+  selectVideos,
+  twins,
+  defaults,
+  analysisVersion,
+} from "../src/shared.ts";
 import { newer } from "../src/updates.ts";
 import { Analyzer, area } from "../src/analysis.ts";
 const base = await mkdtemp(join(tmpdir(), "versant-é-"));
@@ -44,6 +53,92 @@ await run([
 ]);
 const orig = await hashFile(source);
 const sample = await inspect(source);
+test("Mise à jour des anciennes mesures avec sauvegarde et conservation des notes", async () => {
+  const place = await mkdtemp(join(tmpdir(), "versant-migration-"));
+  const old = new DatabaseSync(join(place, "versant.sqlite"));
+  old.exec(
+    "CREATE TABLE objects(kind TEXT,id TEXT,data TEXT NOT NULL,PRIMARY KEY(kind,id))",
+  );
+  const save = old.prepare("INSERT INTO objects VALUES(?,?,?)");
+  const previous = {
+    ...defaults,
+    threshold: 81,
+    selectionPercent: undefined,
+    cache: place,
+  };
+  save.run("settings", "main", JSON.stringify(previous));
+  const segment = {
+    start: 0,
+    end: 3,
+    sharp: 90,
+    steady: 90,
+    exposure: 90,
+    dark: false,
+    bright: false,
+    still: false,
+  };
+  const manual = randomUUID();
+  save.run(
+    "video",
+    sample.id,
+    JSON.stringify({ ...sample, segments: [segment] }),
+  );
+  save.run(
+    "video",
+    manual,
+    JSON.stringify({
+      ...sample,
+      id: manual,
+      segments: [{ ...segment, manual: 93 }],
+    }),
+  );
+  old.close();
+  const db = new Library(place);
+  try {
+    assert.equal(db.settings.threshold, 81);
+    assert.equal(db.settings.selectionPercent, 30);
+    for (const id of [manual, sample.id]) db.queue("analysis", id);
+    assert.equal(db.jobs.size, 1);
+    db.pump();
+    await db.idle();
+    assert.equal(db.jobs.size, 0);
+    assert.equal(db.get(sample.id).analysisVersion, analysisVersion);
+    assert.equal(db.get(manual).segments[0].manual, 93);
+    db.queue("analysis", sample.id);
+    assert.equal(db.jobs.size, 0);
+  } finally {
+    await db.close();
+  }
+  await new Library(place).close();
+  const snapshots = (await readdir(place)).filter((name) =>
+    name.startsWith("avant-analyse-"),
+  );
+  assert.equal(snapshots.length, 1);
+  const snapshot = new DatabaseSync(join(place, snapshots[0]), {
+    readOnly: true,
+  });
+  assert.equal(
+    snapshot.prepare("SELECT COUNT(*) AS n FROM objects").get()?.n,
+    3,
+  );
+  snapshot.close();
+  assert.equal(await hashFile(source), orig);
+});
+test("L'analyse s'arrête à la fin de la piste vidéo même si le conteneur est plus long", async () => {
+  const path = join(base, "audio-long.mp4");
+  await run([
+    ...mk("testsrc2=s=320x180:r=30:d=1.5"),
+    ...mk("sine=frequency=200:duration=2"),
+    "-c:v",
+    "libx264",
+    "-c:a",
+    "aac",
+    path,
+  ]);
+  const file = await inspect(path);
+  assert.ok(file.duration >= 2);
+  assert.equal((await analyze(file)).at(-1)?.end, 1.5);
+});
 test("FFprobe, miniatures, aperçu et proxy", async () => {
   assert.equal(sample.fps, 30);
   assert.equal(sample.width, 320);

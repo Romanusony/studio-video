@@ -28,7 +28,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import type { State, Video } from "./shared";
-import { duration, bytes, rank } from "./shared";
+import { duration, bytes, rankedPlans } from "./shared";
 import {
   Context,
   useStudio,
@@ -83,12 +83,7 @@ function Import() {
 function Dashboard() {
   const { videos, projects, go, settings, jobs, open, done, view } =
     useStudio();
-  const best = videos
-    .flatMap((v) =>
-      v.segments.map((s, i) => ({ v, s, i, r: rank(s, settings) })),
-    )
-    .filter((x) => x.r >= settings.threshold)
-    .sort((a, b) => b.r - a.r);
+  const best = rankedPlans(videos, settings).filter((x) => x.recommended);
   const recent = [...videos]
     .sort((a, b) => b.imported.localeCompare(a.imported))
     .slice(0, 4);

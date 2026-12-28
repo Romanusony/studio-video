@@ -191,6 +191,15 @@ async function action(key: string, p: any) {
     case "edit":
       return lib.edit(p.id, p.values);
     case "segment": {
+      if (
+        [...lib.jobs.values()].some(
+          (j) =>
+            j.kind === "analysis" &&
+            j.value === p.id &&
+            ["pending", "active", "paused"].includes(j.state),
+        )
+      )
+        throw Error("Termine ou annule l’analyse avant de modifier la note.");
       const v = lib.get(p.id),
         s = v.segments[p.index];
       if (!s || !Number.isInteger(p.index)) throw Error("Séquence invalide");

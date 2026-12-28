@@ -29,6 +29,8 @@ import {
   extensions,
   edits,
   rank,
+  canRefresh,
+  analysisVersion,
 } from "./shared.ts";
 import type { Video, Project, Job, Entry, Settings, Clip } from "./shared.ts";
 import { inspect, hashFile, analyze, assets, proxy, space } from "./media.ts";
@@ -68,6 +70,16 @@ export class Library {
     this.db.exec(
       "PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS objects(kind TEXT,id TEXT,data TEXT NOT NULL,PRIMARY KEY(kind,id))",
     );
+    // Les champs ajoutés sont facultatifs dans les sauvegardes 1.0.0.
+    // Le cliché SQLite inclut la file et l'historique, même en mode WAL.
+    if (this.db.prepare("PRAGMA user_version").get()?.user_version === 0) {
+      if (this.db.prepare("SELECT 1 FROM objects LIMIT 1").get()) {
+        this.db
+          .prepare("VACUUM INTO ?")
+          .run(join(dir, "avant-analyse-v2-" + Date.now() + ".sqlite"));
+      }
+      this.db.exec("PRAGMA user_version=1");
+    }
     for (const r of this.db.prepare("SELECT * FROM objects").all()) {
       const v = JSON.parse(String(r.data));
       if (r.kind === "video") this.videos.set(v.id, v);
@@ -178,7 +190,8 @@ export class Library {
     )
       return;
     const v = kind === "import" ? null : this.get(value);
-    if (kind === "analysis" && v?.segments.length && !force) return;
+    if (kind === "analysis" && v?.segments.length && !force && !canRefresh(v))
+      return;
     const j: Job = {
       id: randomUUID(),
       kind,
@@ -310,12 +323,15 @@ export class Library {
       const reuse = old && old.size === info.size && old.mtime === info.mtimeMs;
       const v = reuse ? { ...old } : await inspect(j.value, signal, progress);
       const same = [...this.videos.values()].find((t) => v.hash === t.hash);
-      if (same && !reuse)
+      if (same && !reuse) {
         v.segments = same.segments.map(({ manual: _m, note: _n, ...s }) => s);
+        v.analysisVersion = same.analysisVersion;
+      }
       if (old && !reuse && old.hash === v.hash)
         Object.assign(v, edits.parse(old), {
           id: old.id,
           segments: old.segments,
+          analysisVersion: old.analysisVersion,
         });
       if (old && old.hash !== v.hash) {
         old.offline = true;
@@ -333,6 +349,7 @@ export class Library {
       if (old && old.id === v.id)
         Object.assign(v, edits.parse(this.get(v.id)), {
           segments: this.get(v.id).segments,
+          analysisVersion: this.get(v.id).analysisVersion,
         });
       this.save(v);
       if (this.settings.auto && !this.stopping && !signal.aborted)
@@ -342,9 +359,14 @@ export class Library {
       await this.check(v);
       if (j.kind === "proxy") await proxy(v, cache, signal, progress);
       else {
+        const before = JSON.stringify(v.segments);
         const segments = await analyze(v, signal, progress, this.settings.gpu);
         signal.throwIfAborted();
-        this.save({ ...this.get(v.id), segments });
+        if (JSON.stringify(this.get(v.id).segments) !== before)
+          throw Error(
+            "Les notes ont changé pendant l’analyse. Corrections conservées.",
+          );
+        this.save({ ...this.get(v.id), segments, analysisVersion });
       }
     }
   }

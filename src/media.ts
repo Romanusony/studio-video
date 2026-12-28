@@ -13,7 +13,7 @@ import {
 import { constants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { join, basename, dirname } from "node:path";
-import { Analyzer, area } from "./analysis.ts";
+import { Analyzer, area, sampleRate, width, height } from "./analysis.ts";
 import type { Video, Clip } from "./shared.ts";
 export const tools = (name: string) =>
   join(
@@ -267,17 +267,44 @@ export async function analyze(
   progress?: Progress,
   gpu = false,
 ) {
+  // Certaines pistes de sous-titres DJI finissent après la dernière image.
+  // Conserver la durée du conteneur dans le catalogue et les projets existants.
+  const { streams } = JSON.parse(
+    (
+      await run(
+        [
+          "-select_streams",
+          "V:0",
+          "-show_entries",
+          "stream=start_time,duration",
+          "-of",
+          "json",
+          ...input(v.path),
+        ],
+        signal,
+        undefined,
+        true,
+      )
+    ).toString(),
+  );
+  const length = Number(streams[0]?.duration);
+  const end =
+    length > 0 && Number(streams[0]?.start_time) === 0
+      ? Math.min(length, v.duration)
+      : v.duration;
   async function pass(hw: boolean) {
     const detector = new Analyzer();
     let rest = Buffer.alloc(0);
     await run(
       [
         ...(hw ? ["-hwaccel", "auto"] : []),
+        // Analyser les pixels encodés sans étirer les prises en rotation à 90°.
+        "-noautorotate",
         ...input(v.path),
         "-an",
         "-sn",
         "-vf",
-        "fps=4:round=up,scale=160:90:flags=area,format=gray",
+        `fps=${sampleRate}:round=up,scale=${width}:${height}:flags=area,format=gray`,
         "-f",
         "rawvideo",
         "-",
@@ -289,10 +316,10 @@ export async function analyze(
         for (; i + area <= buf.length; i += area)
           detector.feed(buf.subarray(i, i + area));
         rest = buf.subarray(i);
-        progress?.(Math.min(0.99, detector.count / (4 * v.duration)));
+        progress?.(Math.min(0.99, detector.count / (sampleRate * end)));
       },
     );
-    return detector.finish(v.duration);
+    return detector.finish(end);
   }
   try {
     return await pass(gpu);

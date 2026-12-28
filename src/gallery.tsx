@@ -11,7 +11,17 @@ import {
   ScanLine,
   FolderInput,
 } from "lucide-react";
-import { rank, reasons, selectVideos, duration, bytes, twins } from "./shared";
+import {
+  rank,
+  rankedPlans,
+  canRefresh,
+  reasons,
+  selectVideos,
+  duration,
+  bytes,
+  twins,
+  defaults,
+} from "./shared";
 
 import {
   useStudio,
@@ -506,7 +516,10 @@ export function Criteria() {
   const { settings, set, open } = useStudio();
   return (
     <Modal title="Critères de tri">
-      <p>Poids relatifs appliqués aux mesures déjà enregistrées.</p>
+      <p>
+        Les trois premiers poids déterminent la note. Le seuil et la part
+        retenue ajustent la sélection sans nouvelle analyse.
+      </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -518,7 +531,14 @@ export function Criteria() {
         }}
       >
         {(
-          ["sharp", "steady", "exposure", "stillPenalty", "threshold"] as const
+          [
+            "sharp",
+            "steady",
+            "exposure",
+            "stillPenalty",
+            "threshold",
+            "selectionPercent",
+          ] as const
         ).map((k, j) => (
           <label key={k}>
             {
@@ -528,28 +548,35 @@ export function Criteria() {
                 "Exposition",
                 "Pénalité des plans fixes",
                 "Note minimale recommandée",
+                "Part des meilleurs plans par catégorie (%)",
               ][j]
             }
             <input
               name={k}
               defaultValue={settings[k]}
               type="number"
-              min="0"
+              min={k === "selectionPercent" ? 1 : 0}
               max="100"
               required
             />
           </label>
         ))}
+        <small>
+          La part est arrondie au plan supérieur. Choisis 100 % pour utiliser
+          seulement le seuil. Les notes manuelles qui atteignent le seuil
+          restent prioritaires.
+        </small>
         <button className="primary">Appliquer</button>
       </form>
       <button
         onClick={() => {
           set({
-            sharp: 40,
-            steady: 35,
-            exposure: 25,
-            stillPenalty: 15,
-            threshold: 75,
+            sharp: defaults.sharp,
+            steady: defaults.steady,
+            exposure: defaults.exposure,
+            stillPenalty: defaults.stillPenalty,
+            threshold: defaults.threshold,
+            selectionPercent: defaults.selectionPercent,
           });
           open(null);
         }}
@@ -562,17 +589,25 @@ export function Criteria() {
 export function Analysis() {
   const { videos, target, settings, open, jobs, go, add } = useStudio();
   const [focus, choose] = useState(target.split(":")[0] || videos[0]?.id),
-    [index, pick] = useState(Number(target.split(":")[1]) || 0);
+    [requested, pick] = useState(Number(target.split(":")[1]) || 0),
+    [onlyBest, filterBest] = useState(false),
+    [category, selectCategory] = useState("");
   const v = videos.find((x) => x.id === focus) || videos[0];
   if (!v) return <Empty title="Importe une vidéo pour l’analyser" />;
-  const s = v.segments[index] || v.segments[0],
+  const index = v.segments[requested] ? requested : 0,
+    s = v.segments[index],
     job = jobs.find((j) => j.value === v.id && j.kind === "analysis");
   const cut = s ? { ...whole(v), start: s.start, end: s.end } : whole(v);
-  const list = videos
-    .flatMap((a) =>
-      a.segments.map((seg, i) => ({ a, i, r: rank(seg, settings) })),
-    )
-    .sort((a, b) => b.r - a.r);
+  const all = rankedPlans(videos, settings);
+  const list = category ? all.filter((x) => x.v.category === category) : all;
+  const best = list.filter((x) => x.recommended);
+  const current = all.find((x) => x.v.id === v.id && x.i === index);
+  const pending = new Set(
+    jobs.filter((j) => j.kind === "analysis").map((j) => j.value),
+  );
+  const refresh = videos.filter(
+    (a) => a.category === v.category && canRefresh(a) && !pending.has(a.id),
+  );
   return (
     <>
       <div className="row wrap tools">
@@ -614,6 +649,22 @@ export function Analysis() {
           Critères de tri
         </button>
       </div>
+      {refresh.length > 0 && (
+        <div className="row wrap tools">
+          <span>
+            Anciennes analyses · {v.category} · {refresh.length}
+          </span>
+          <button
+            onClick={async () => {
+              await call("queue", { ids: refresh.map((a) => a.id) });
+              go("Tâches");
+            }}
+          >
+            Actualiser les analyses
+          </button>
+          <small>Les corrections manuelles sont conservées.</small>
+        </div>
+      )}
       <div className="split">
         <Player key={v.id} v={v} start={cut.start} end={cut.end} />
         <section className="card">
@@ -621,11 +672,7 @@ export function Analysis() {
             <>
               <div className="row spread">
                 <small>Plan {index + 1}</small>
-                <b>
-                  {rank(s, settings) >= settings.threshold
-                    ? "Recommandé"
-                    : "À vérifier"}
-                </b>
+                <b>{current?.recommended ? "Recommandé" : "À vérifier"}</b>
               </div>
               <div className="score">
                 {rank(s, settings)} <span>/ 100</span>
@@ -639,7 +686,11 @@ export function Analysis() {
                   <progress value={n} max={100} />
                 </div>
               ))}
-              <p>{reasons(s)}</p>
+              <p>
+                {reasons(s)}
+                <br />
+                <small>{current?.decision}</small>
+              </p>
               <div className="row wrap">
                 <button
                   className="link"
@@ -730,42 +781,69 @@ export function Analysis() {
           </button>
         ))}
       </div>
-      <h2>Classement des plans</h2>
-      {!!list.filter((x) => x.r >= settings.threshold).length && (
+      <div className="row wrap spread">
+        <h2>Classement des plans</h2>
+        <span className="spacer" />
+        <select
+          aria-label="Catégorie du classement"
+          value={category}
+          onChange={(e) => selectCategory(e.target.value)}
+        >
+          <option value="">Toutes les catégories</option>
+          {uniq(videos.map((item) => item.category)).map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        <button
+          className={onlyBest ? "on" : ""}
+          aria-pressed={onlyBest}
+          onClick={() => filterBest(!onlyBest)}
+        >
+          Recommandés · {best.length} / {list.length}
+        </button>
+      </div>
+      <p>
+        Seuil de {settings.threshold}/100 · Meilleurs{" "}
+        {settings.selectionPercent} % par catégorie · À note égale, les plans
+        longs passent en premier.
+      </p>
+      {best.length > 0 && (
         <button
           className="link"
           onClick={() =>
             add(
-              list
-                .filter((x) => x.r >= settings.threshold)
-                .slice(0, 60)
-                .map((x) => ({
-                  ...whole(x.a),
-                  start: x.a.segments[x.i].start,
-                  end: x.a.segments[x.i].end,
-                })),
+              best.slice(0, 60).map(({ v, s }) => ({
+                ...whole(v),
+                start: s.start,
+                end: s.end,
+              })),
             )
           }
         >
           Ajouter les meilleurs plans à un projet (jusqu’à 60)
         </button>
       )}
-      {list.slice(0, 60).map(({ a, i, r }) => (
-        <button
-          className="line"
-          key={a.id + i}
-          onClick={() => {
-            choose(a.id);
-            pick(i);
-            document.querySelector("main")?.scrollTo(0, 0);
-          }}
-        >
-          <Check />
-          {a.name} · {duration(a.segments[i].start)}
-          <span className="spacer" />
-          <b>{r} / 100</b>
-        </button>
-      ))}
+      {onlyBest && !best.length && (
+        <p>Aucun plan ne remplit les critères actuels.</p>
+      )}
+      {(onlyBest ? best : list)
+        .slice(0, 60)
+        .map(({ v: a, s, i, r, recommended }) => (
+          <button
+            className="line"
+            key={a.id + i}
+            onClick={() => {
+              choose(a.id);
+              pick(i);
+              document.querySelector("main")?.scrollTo(0, 0);
+            }}
+          >
+            {recommended && <Check aria-label="Recommandé" />}
+            {a.name} · {duration(s.start)} – {duration(s.end)}
+            <span className="spacer" />
+            <b>{r} / 100</b>
+          </button>
+        ))}
     </>
   );
 }
